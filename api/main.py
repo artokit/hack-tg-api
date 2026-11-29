@@ -11,6 +11,8 @@ from routes.github import router as github_router
 from routes.health import router as health_router
 from routes.invites import private_router as private_invites_router
 from routes.invites import router as invites_router
+from routes.one_c_employees import admin_router as one_c_employee_admin_router
+from routes.one_c_employees import router as one_c_employees_router
 from routes.rag import router as rag_router
 from routes.support_requests import router as support_requests_router
 from routes.technical_analytics import router as technical_analytics_router
@@ -28,6 +30,8 @@ app.include_router(bans_router)
 app.include_router(confluence_router)
 app.include_router(health_router)
 app.include_router(employees_router)
+app.include_router(one_c_employees_router)
+app.include_router(one_c_employee_admin_router)
 app.include_router(private_employees_router)
 app.include_router(tickets_router)
 app.include_router(private_tickets_router, include_in_schema=False)

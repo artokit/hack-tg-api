@@ -35,7 +35,7 @@ const channel = createTelegramChannel({
     if (callback?.message?.chat.type === 'private' && action) {
       await store.enqueue(update.update_id, callback.message.chat.id, {
         text: supportActionText[action.kind], userId: callback.from.id, supportAction: action,
-        firstName: callback.from.first_name, lastName: callback.from.last_name, username: callback.from.username,
+        firstName: callback.from.first_name, lastName: callback.from.last_name, username: callback.from.username ?? null,
       });
       void worker.scan();
       return { method: 'answerCallbackQuery', callback_query_id: callback.id };

@@ -9,6 +9,7 @@ from schemas.employees import (
     EmployeeCreate,
     EmployeePage,
     EmployeeRead,
+    EmployeeTelegramRead,
     EmployeeTelegramUpdate,
     EmployeeUpdate,
 )
@@ -26,9 +27,10 @@ private_router = APIRouter(
 async def get_employees(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
+    include_unlinked: bool = True,
     service: EmployeeService = Depends(get_employee_service),
 ):
-    return await service.get_all(page, page_size)
+    return await service.get_all(page, page_size, include_unlinked)
 
 
 @router.post(
@@ -47,11 +49,11 @@ async def create_employee(
 
 
 @router.get(
-    "/employees/by-telegram-id/{telegram_id}", response_model=EmployeeRead,
+    "/employees/by-telegram-id/{telegram_id}", response_model=EmployeeTelegramRead,
     responses={429: {"model": UserBannedRead}},
 )
 @private_router.get(
-    "/employees/by-telegram-id/{telegram_id}", response_model=EmployeeRead,
+    "/employees/by-telegram-id/{telegram_id}", response_model=EmployeeTelegramRead,
     responses={429: {"model": UserBannedRead}},
 )
 async def get_employee_by_telegram_id(
@@ -76,15 +78,16 @@ async def get_employee_by_telegram_id(
 
 
 @private_router.patch(
-    "/employees/by-telegram-id/{telegram_id}", response_model=EmployeeRead
+    "/employees/by-telegram-id/{telegram_id}", response_model=EmployeeTelegramRead
 )
 async def update_employee_from_telegram(
     telegram_id: int,
     data: EmployeeTelegramUpdate,
+    refresh_username: bool = False,
     service: EmployeeService = Depends(get_employee_service),
 ):
     try:
-        return await service.update_from_telegram(telegram_id, data)
+        return await service.update_from_telegram(telegram_id, data, refresh_username=refresh_username)
     except LookupError as error:
         raise HTTPException(status_code=404, detail="Employee not found") from error
     except EmployeeCacheUnavailableError as error:
@@ -101,6 +104,8 @@ async def update_employee(
         return await service.update(employee_id, data)
     except LookupError as error:
         raise HTTPException(status_code=404, detail="Employee not found") from error
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
     except EmployeeCacheUnavailableError as error:
         raise HTTPException(status_code=503, detail="Employee cache unavailable") from error
 

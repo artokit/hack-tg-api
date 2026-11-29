@@ -18,6 +18,7 @@ from config import (
     EmbeddingSettings,
     FileSettings,
     InviteSettings,
+    OneCSettings,
     RedisSettings,
 )
 from db.db import create_engine
@@ -50,6 +51,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = DatabaseSettings()
     app.state.auth_settings = AuthSettings()
     app.state.invite_settings = InviteSettings()
+    app.state.one_c_settings = OneCSettings()
     confluence_settings = ConfluenceSettings()
     embeddings = EmbeddingSettings()
     redis_settings = RedisSettings()
