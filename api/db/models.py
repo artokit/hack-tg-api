@@ -35,11 +35,19 @@ class User(Base):
 
 class Employee(Base):
     __tablename__ = "employees"
+    __table_args__ = (
+        CheckConstraint(
+            "(one_c_id IS NULL) = (one_c_name IS NULL)", name="ck_employees_one_c_fields"
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(
         Uuid, primary_key=True, default=uuid.uuid4
     )
-    telegram_id: Mapped[int] = mapped_column(BigInteger, unique=True, index=True)
+    telegram_id: Mapped[int | None] = mapped_column(BigInteger, unique=True, index=True)
+    one_c_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, unique=True, index=True)
+    one_c_name: Mapped[str | None] = mapped_column(String(255))
+    telegram_contact_url: Mapped[str | None] = mapped_column(String(45))
     username: Mapped[str | None] = mapped_column(String(255), nullable=True)
     first_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     last_name: Mapped[str | None] = mapped_column(String(255), nullable=True)

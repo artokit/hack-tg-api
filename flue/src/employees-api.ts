@@ -20,11 +20,12 @@ export async function isEmployee(message: IncomingMessage): Promise<boolean> {
   if (response.status === 429) throw new UserBannedError(await banRemaining(response));
   if (response.status === 404) return false;
   if (!response.ok) throw new Error(`Employees API status ${response.status}`);
-  const employee = await response.json() as { is_parsed: boolean };
-  if (employee.is_parsed !== true) {
-    const updated = await botRequest(path, {
+  const employee = await response.json() as { is_parsed: boolean; username: string | null };
+  const profile = telegramProfile(message);
+  if (message.username !== undefined && (!employee.is_parsed || employee.username !== profile.username)) {
+    const updated = await botRequest(`${path}?refresh_username=true`, {
       method: 'PATCH',
-      body: JSON.stringify(telegramProfile(message)),
+      body: JSON.stringify(profile),
     });
     if (updated.status === 404) return false;
     if (!updated.ok) throw new Error(`Employees API status ${updated.status}`);

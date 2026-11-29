@@ -13,6 +13,7 @@ from repositories.employee_cache import EmployeeCacheRepository
 from repositories.employees import EmployeeRepository
 from repositories.health import HealthRepository
 from repositories.invites import InviteRepository
+from repositories.one_c_employees import OneCEmployeeRepository
 from repositories.support_requests import SupportRequestRepository
 from repositories.tickets import TicketRepository
 from repositories.users import UserRepository
@@ -24,6 +25,7 @@ from services.employees import EmployeeService
 from services.github import GithubService
 from services.health import HealthService
 from services.invites import InviteService
+from services.one_c_employees import OneCEmployeeService
 from services.rag import RagOriginals, RagService
 from services.support_requests import SupportRequestService
 from services.technical_analytics import TechnicalAnalyticsService
@@ -71,6 +73,12 @@ async def get_current_user(
 
 def get_health_service(session: AsyncSession = Depends(get_async_session)) -> HealthService:
     return HealthService(HealthRepository(session))
+
+
+def get_one_c_employee_service(
+    session: AsyncSession = Depends(get_async_session),
+) -> OneCEmployeeService:
+    return OneCEmployeeService(OneCEmployeeRepository(session))
 
 
 def get_technical_analytics_service(request: Request) -> TechnicalAnalyticsService:

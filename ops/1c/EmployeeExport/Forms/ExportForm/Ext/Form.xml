@@ -1,0 +1,283 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<Form xmlns="http://v8.1c.ru/8.3/xcf/logform" xmlns:app="http://v8.1c.ru/8.2/managed-application/core" xmlns:cfg="http://v8.1c.ru/8.1/data/enterprise/current-config" xmlns:dcscor="http://v8.1c.ru/8.1/data-composition-system/core" xmlns:dcssch="http://v8.1c.ru/8.1/data-composition-system/schema" xmlns:dcsset="http://v8.1c.ru/8.1/data-composition-system/settings" xmlns:ent="http://v8.1c.ru/8.1/data/enterprise" xmlns:lf="http://v8.1c.ru/8.2/managed-application/logform" xmlns:style="http://v8.1c.ru/8.1/data/ui/style" xmlns:sys="http://v8.1c.ru/8.1/data/ui/fonts/system" xmlns:v8="http://v8.1c.ru/8.1/data/core" xmlns:v8ui="http://v8.1c.ru/8.1/data/ui" xmlns:web="http://v8.1c.ru/8.1/data/ui/colors/web" xmlns:win="http://v8.1c.ru/8.1/data/ui/colors/windows" xmlns:xr="http://v8.1c.ru/8.3/xcf/readable" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="2.20">
+	<AutoCommandBar name="FormCommandBar" id="-1"/>
+	<Events>
+		<Event name="OnCreateAtServer">OnCreateAtServer</Event>
+	</Events>
+	<ChildItems>
+		<Button name="SaveFileButton" id="20">
+			<Type>UsualButton</Type>
+			<CommandName>Form.Command.SaveExchangeFile</CommandName>
+			<ExtendedTooltip name="SaveFileButtonРасширеннаяПодсказка" id="26"/>
+		</Button>
+		<Button name="LoadFileButton" id="21">
+			<Type>UsualButton</Type>
+			<CommandName>Form.Command.LoadExchangeFile</CommandName>
+			<ExtendedTooltip name="LoadFileButtonРасширеннаяПодсказка" id="27"/>
+		</Button>
+		<InputField name="HostField" id="1">
+			<DataPath>ApiHost</DataPath>
+			<ContextMenu name="HostFieldКонтекстноеМеню" id="28"/>
+			<ExtendedTooltip name="HostFieldРасширеннаяПодсказка" id="29"/>
+		</InputField>
+		<InputField name="PortField" id="2">
+			<DataPath>ApiPort</DataPath>
+			<ContextMenu name="PortFieldКонтекстноеМеню" id="30"/>
+			<ExtendedTooltip name="PortFieldРасширеннаяПодсказка" id="31"/>
+		</InputField>
+		<CheckBoxField name="TLSField" id="3">
+			<DataPath>UseTLS</DataPath>
+			<CheckBoxType>Auto</CheckBoxType>
+			<ContextMenu name="TLSFieldКонтекстноеМеню" id="32"/>
+			<ExtendedTooltip name="TLSFieldРасширеннаяПодсказка" id="33"/>
+		</CheckBoxField>
+		<InputField name="AdminEmailField" id="100">
+			<DataPath>AdminEmail</DataPath>
+		</InputField>
+		<InputField name="AdminPasswordField" id="4">
+			<DataPath>AdminPassword</DataPath>
+			<PasswordMode>true</PasswordMode>
+			<ContextMenu name="TokenFieldКонтекстноеМеню" id="34"/>
+			<ExtendedTooltip name="TokenFieldРасширеннаяПодсказка" id="35"/>
+		</InputField>
+		<Button name="PullEmployeesButton" id="101">
+			<Type>UsualButton</Type>
+			<CommandName>Form.Command.PullEmployees</CommandName>
+		</Button>
+		<Button name="ExportButton" id="5">
+			<Type>UsualButton</Type>
+			<CommandName>Form.Command.RunExport</CommandName>
+			<ExtendedTooltip name="ExportButtonРасширеннаяПодсказка" id="36"/>
+		</Button>
+		<Table name="ResultsTable" id="22">
+			<ReadOnly>true</ReadOnly>
+			<FileDragMode>AsFile</FileDragMode>
+			<DataPath>ImportResults</DataPath>
+			<RowFilter xsi:nil="true"/>
+			<ContextMenu name="ResultsTableКонтекстноеМеню" id="37"/>
+			<AutoCommandBar name="ResultsTableКоманднаяПанель" id="38"/>
+			<ExtendedTooltip name="ResultsTableРасширеннаяПодсказка" id="39"/>
+			<SearchStringAddition name="ResultsTableСтрокаПоиска" id="40">
+				<AdditionSource>
+					<Item>ResultsTable</Item>
+					<Type>SearchStringRepresentation</Type>
+				</AdditionSource>
+				<ContextMenu name="ResultsTableСтрокаПоискаКонтекстноеМеню" id="41"/>
+				<ExtendedTooltip name="ResultsTableСтрокаПоискаРасширеннаяПодсказка" id="42"/>
+			</SearchStringAddition>
+			<ViewStatusAddition name="ResultsTableСостояниеПросмотра" id="43">
+				<AdditionSource>
+					<Item>ResultsTable</Item>
+					<Type>ViewStatusRepresentation</Type>
+				</AdditionSource>
+				<ContextMenu name="ResultsTableСостояниеПросмотраКонтекстноеМеню" id="44"/>
+				<ExtendedTooltip name="ResultsTableСостояниеПросмотраРасширеннаяПодсказка" id="45"/>
+			</ViewStatusAddition>
+			<SearchControlAddition name="ResultsTableУправлениеПоиском" id="46">
+				<AdditionSource>
+					<Item>ResultsTable</Item>
+					<Type>SearchControl</Type>
+				</AdditionSource>
+				<ContextMenu name="ResultsTableУправлениеПоискомКонтекстноеМеню" id="47"/>
+				<ExtendedTooltip name="ResultsTableУправлениеПоискомРасширеннаяПодсказка" id="48"/>
+			</SearchControlAddition>
+			<ChildItems>
+				<InputField name="ResultNameField" id="23">
+					<DataPath>ImportResults.EmployeeName</DataPath>
+					<ContextMenu name="ResultNameFieldКонтекстноеМеню" id="49"/>
+					<ExtendedTooltip name="ResultNameFieldРасширеннаяПодсказка" id="50"/>
+				</InputField>
+				<InputField name="ResultLinkField" id="24">
+					<DataPath>ImportResults.TelegramURL</DataPath>
+					<ContextMenu name="ResultLinkFieldКонтекстноеМеню" id="51"/>
+					<ExtendedTooltip name="ResultLinkFieldРасширеннаяПодсказка" id="52"/>
+				</InputField>
+				<InputField name="TelegramIDField" id="25">
+					<DataPath>ImportResults.TelegramID</DataPath>
+					<ContextMenu name="TelegramIDFieldКонтекстноеМеню" id="53"/>
+					<ExtendedTooltip name="TelegramIDFieldРасширеннаяПодсказка" id="54"/>
+				</InputField>
+			</ChildItems>
+		</Table>
+	</ChildItems>
+	<Attributes>
+		<Attribute name="Объект" id="1">
+			<Type>
+				<v8:Type>cfg:DataProcessorObject.ВыгрузкаСотрудников</v8:Type>
+			</Type>
+			<MainAttribute>true</MainAttribute>
+		</Attribute>
+		<Attribute name="ApiHost" id="2">
+			<Title>
+				<v8:item>
+					<v8:lang>ru</v8:lang>
+					<v8:content>Адрес сервера API</v8:content>
+				</v8:item>
+			</Title>
+			<Type>
+				<v8:Type>xs:string</v8:Type>
+				<v8:StringQualifiers>
+					<v8:Length>0</v8:Length>
+					<v8:AllowedLength>Variable</v8:AllowedLength>
+				</v8:StringQualifiers>
+			</Type>
+		</Attribute>
+		<Attribute name="ApiPort" id="3">
+			<Title>
+				<v8:item>
+					<v8:lang>ru</v8:lang>
+					<v8:content>Порт</v8:content>
+				</v8:item>
+			</Title>
+			<Type>
+				<v8:Type>xs:decimal</v8:Type>
+				<v8:NumberQualifiers>
+					<v8:Digits>5</v8:Digits>
+					<v8:FractionDigits>0</v8:FractionDigits>
+					<v8:AllowedSign>Nonnegative</v8:AllowedSign>
+				</v8:NumberQualifiers>
+			</Type>
+		</Attribute>
+		<Attribute name="UseTLS" id="4">
+			<Title>
+				<v8:item>
+					<v8:lang>ru</v8:lang>
+					<v8:content>Использовать HTTPS</v8:content>
+				</v8:item>
+			</Title>
+			<Type>
+				<v8:Type>xs:boolean</v8:Type>
+			</Type>
+		</Attribute>
+		<Attribute name="AdminPassword" id="5">
+			<Title>
+				<v8:item>
+					<v8:lang>ru</v8:lang>
+					<v8:content>Пароль администратора</v8:content>
+				</v8:item>
+			</Title>
+			<Type>
+				<v8:Type>xs:string</v8:Type>
+				<v8:StringQualifiers>
+					<v8:Length>0</v8:Length>
+					<v8:AllowedLength>Variable</v8:AllowedLength>
+				</v8:StringQualifiers>
+			</Type>
+		</Attribute>
+		<Attribute name="ImportResults" id="6">
+			<Title>
+				<v8:item>
+					<v8:lang>ru</v8:lang>
+					<v8:content>Результат загрузки</v8:content>
+				</v8:item>
+			</Title>
+			<Type>
+				<v8:Type>v8:ValueTable</v8:Type>
+			</Type>
+			<Columns>
+				<Column name="EmployeeName" id="1">
+					<Title>
+						<v8:item>
+							<v8:lang>ru</v8:lang>
+							<v8:content>Сотрудник</v8:content>
+						</v8:item>
+					</Title>
+					<Type>
+						<v8:Type>xs:string</v8:Type>
+						<v8:StringQualifiers>
+							<v8:Length>0</v8:Length>
+							<v8:AllowedLength>Variable</v8:AllowedLength>
+						</v8:StringQualifiers>
+					</Type>
+				</Column>
+				<Column name="TelegramURL" id="2">
+					<Title>
+						<v8:item>
+							<v8:lang>ru</v8:lang>
+							<v8:content>Ссылка Telegram</v8:content>
+						</v8:item>
+					</Title>
+					<Type>
+						<v8:Type>xs:string</v8:Type>
+						<v8:StringQualifiers>
+							<v8:Length>0</v8:Length>
+							<v8:AllowedLength>Variable</v8:AllowedLength>
+						</v8:StringQualifiers>
+					</Type>
+				</Column>
+				<Column name="TelegramID" id="3">
+					<Title>
+						<v8:item>
+							<v8:lang>ru</v8:lang>
+							<v8:content>Telegram ID</v8:content>
+						</v8:item>
+					</Title>
+					<Type>
+						<v8:Type>xs:string</v8:Type>
+						<v8:StringQualifiers>
+							<v8:Length>0</v8:Length>
+							<v8:AllowedLength>Variable</v8:AllowedLength>
+						</v8:StringQualifiers>
+					</Type>
+				</Column>
+			</Columns>
+		</Attribute>
+		<Attribute name="AdminEmail" id="7">
+			<Title>
+				<v8:item>
+					<v8:lang>ru</v8:lang>
+					<v8:content>Почта администратора</v8:content>
+				</v8:item>
+			</Title>
+			<Type>
+				<v8:Type>xs:string</v8:Type>
+				<v8:StringQualifiers>
+					<v8:Length>0</v8:Length>
+					<v8:AllowedLength>Variable</v8:AllowedLength>
+				</v8:StringQualifiers>
+			</Type>
+		</Attribute>
+	</Attributes>
+	<Commands>
+		<Command name="SaveExchangeFile" id="2">
+			<Title>
+				<v8:item>
+					<v8:lang>ru</v8:lang>
+					<v8:content>Выгрузить в JSON</v8:content>
+				</v8:item>
+			</Title>
+			<Action>SaveExchangeFile</Action>
+			<CurrentRowUse>DontUse</CurrentRowUse>
+		</Command>
+		<Command name="LoadExchangeFile" id="3">
+			<Title>
+				<v8:item>
+					<v8:lang>ru</v8:lang>
+					<v8:content>Загрузить из JSON</v8:content>
+				</v8:item>
+			</Title>
+			<Action>LoadExchangeFile</Action>
+			<CurrentRowUse>DontUse</CurrentRowUse>
+		</Command>
+		<Command name="RunExport" id="1">
+			<Title>
+				<v8:item>
+					<v8:lang>ru</v8:lang>
+					<v8:content>Отправить сотрудников в проект</v8:content>
+				</v8:item>
+			</Title>
+			<Action>RunExport</Action>
+			<CurrentRowUse>DontUse</CurrentRowUse>
+		</Command>
+		<Command name="PullEmployees" id="4">
+			<Title>
+				<v8:item>
+					<v8:lang>ru</v8:lang>
+					<v8:content>Загрузить сотрудников из проекта</v8:content>
+				</v8:item>
+			</Title>
+			<Action>PullEmployees</Action>
+			<CurrentRowUse>DontUse</CurrentRowUse>
+		</Command>
+	</Commands>
+</Form>

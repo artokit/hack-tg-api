@@ -12,26 +12,38 @@ class EmployeeRepository:
         self._session = session
 
     async def get_by_id(
-        self, employee_id: UUID, *, refresh: bool = False
+        self, employee_id: UUID, *, refresh: bool = False, for_update: bool = False
     ) -> Employee | None:
-        return await self._session.get(Employee, employee_id, populate_existing=refresh)
-
-    async def get_by_telegram_id(self, telegram_id: int) -> Employee | None:
-        return await self._session.scalar(
-            select(Employee).where(Employee.telegram_id == telegram_id)
+        return await self._session.get(
+            Employee, employee_id,
+            populate_existing=refresh or for_update,
+            with_for_update=for_update,
         )
 
-    async def get_all(self, offset: int, limit: int) -> list[Employee]:
+    async def get_by_telegram_id(
+        self, telegram_id: int, *, for_update: bool = False
+    ) -> Employee | None:
+        query = select(Employee).where(Employee.telegram_id == telegram_id)
+        if for_update:
+            query = query.with_for_update().execution_options(populate_existing=True)
+        return await self._session.scalar(query)
+
+    async def get_all(
+        self, offset: int, limit: int, include_unlinked: bool = False
+    ) -> list[Employee]:
+        query = select(Employee)
+        if not include_unlinked:
+            query = query.where(Employee.telegram_id.is_not(None))
         result = await self._session.scalars(
-            select(Employee)
-            .order_by(Employee.created_at, Employee.id)
-            .offset(offset)
-            .limit(limit)
+            query.order_by(Employee.created_at, Employee.id).offset(offset).limit(limit)
         )
         return list(result)
 
-    async def count(self) -> int:
-        return await self._session.scalar(select(func.count()).select_from(Employee))
+    async def count(self, include_unlinked: bool = False) -> int:
+        query = select(func.count()).select_from(Employee)
+        if not include_unlinked:
+            query = query.where(Employee.telegram_id.is_not(None))
+        return (await self._session.execute(query)).scalar_one()
 
     async def delete(self, employee: Employee) -> None:
         await self._session.delete(employee)
@@ -41,13 +53,17 @@ class EmployeeRepository:
             await self._session.rollback()
             raise
 
-    async def update_names(
-        self, employee: Employee, names: dict[str, str | None]
+    async def update_details(
+        self, employee: Employee, changes: dict[str, str | None]
     ) -> Employee:
-        if "first_name" in names:
-            employee.first_name = names["first_name"]
-        if "last_name" in names:
-            employee.last_name = names["last_name"]
+        if "first_name" in changes:
+            employee.first_name = changes["first_name"]
+        if "last_name" in changes:
+            employee.last_name = changes["last_name"]
+        if "one_c_name" in changes:
+            employee.one_c_name = changes["one_c_name"]
+        if "telegram_contact_url" in changes:
+            employee.telegram_contact_url = changes["telegram_contact_url"]
         try:
             await self._session.commit()
         except Exception:
@@ -62,11 +78,14 @@ class EmployeeRepository:
         username: str | None,
         first_name: str | None,
         last_name: str | None,
+        *,
+        include_names: bool = True,
     ) -> Employee:
         employee.username = username
-        employee.first_name = first_name
-        employee.last_name = last_name
-        employee.is_parsed = True
+        if include_names:
+            employee.first_name = first_name
+            employee.last_name = last_name
+            employee.is_parsed = True
         try:
             await self._session.commit()
         except Exception:
@@ -77,7 +96,7 @@ class EmployeeRepository:
 
     async def create(
         self,
-        telegram_id: int,
+        telegram_id: int | None,
         first_name: str | None,
         last_name: str | None,
         username: str | None = None,
@@ -87,7 +106,7 @@ class EmployeeRepository:
             await self._session.commit()
         except IntegrityError as error:
             await self._session.rollback()
-            if await self.get_by_telegram_id(telegram_id) is not None:
+            if telegram_id is not None and await self.get_by_telegram_id(telegram_id) is not None:
                 raise ValueError("Employee already exists") from error
             raise
         await self._session.refresh(employee)
@@ -95,7 +114,7 @@ class EmployeeRepository:
 
     def add(
         self,
-        telegram_id: int,
+        telegram_id: int | None,
         first_name: str | None,
         last_name: str | None,
         username: str | None,
