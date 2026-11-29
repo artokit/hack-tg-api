@@ -1,7 +1,9 @@
 import type { StateSession } from '@kalutskii/grammy-fsm';
 import type { Pool } from 'pg';
 import type { SupportAction } from './keyboards/support.js';
+import type { TelegramAttachment } from './telegram-attachments.js';
 import type { RequestPhase } from './telegram-requests.js';
+import { spamFingerprint, telegramSpamPolicy } from './telegram-spam.js';
 
 export interface IncomingMessage {
   text: string;
@@ -9,7 +11,8 @@ export interface IncomingMessage {
   firstName?: string | null;
   lastName?: string | null;
   username?: string | null;
-  supportAction?: SupportAction;
+  supportAction?: SupportAction & { messageId?: number };
+  attachment?: TelegramAttachment;
 }
 
 export interface PendingUpdate {
@@ -23,6 +26,9 @@ export interface PendingUpdate {
   request_id: string | null;
   request_phase: RequestPhase | null;
   received_at: Date;
+  spam_fingerprint: string | null;
+  spam_ban_requested_at: Date | null;
+  spam_ban_expires_at: Date | null;
 }
 
 export type DeliveryKind = 'answer' | 'fallback' | 'service';
@@ -31,25 +37,116 @@ export type DeliveryStatus = 'sent' | 'failed' | 'unknown';
 export interface DeliveryReceipt {
   status: 'sending' | DeliveryStatus;
   sent_at: Date | null;
+  message_id: number | null;
 }
 
 export class TelegramStore {
   constructor(private readonly pool: Pool, private readonly botId: string) {}
 
   async enqueue(updateId: number, chatId: number, message: IncomingMessage): Promise<void> {
+    const { text, attachment, supportAction } = message;
+    const fingerprint = text && !attachment && !supportAction && !text.startsWith('/') ? spamFingerprint(text) : null;
     await this.pool.query(`
-      INSERT INTO bars_telegram_updates (bot_id, update_id, chat_id, payload, received_at)
-      VALUES ($1, $2, $3, $4, $5) ON CONFLICT (bot_id, update_id) DO NOTHING
-    `, [this.botId, updateId, chatId, message, new Date()]);
+      INSERT INTO bars_telegram_updates (bot_id, update_id, chat_id, payload, received_at, spam_fingerprint)
+      VALUES ($1, $2, $3, $4, clock_timestamp(), $5) ON CONFLICT (bot_id, update_id) DO NOTHING
+    `, [this.botId, updateId, chatId, message, fingerprint]);
   }
 
   async pending(): Promise<PendingUpdate[]> {
     const result = await this.pool.query<PendingUpdate>(`
       SELECT sequence, update_id, chat_id, payload, instance_id, submission_id, command_answer,
-        request_id, request_phase, coalesce(received_at, clock_timestamp()) AS received_at
+        request_id, request_phase, coalesce(received_at, clock_timestamp()) AS received_at,
+        spam_fingerprint, spam_ban_requested_at, spam_ban_expires_at
       FROM bars_telegram_updates WHERE bot_id = $1 AND finished_at IS NULL ORDER BY sequence
     `, [this.botId]);
     return result.rows;
+  }
+
+  async wasSpamBlocked(update: PendingUpdate): Promise<boolean> {
+    const result = await this.pool.query(`
+      SELECT 1 FROM bars_telegram_sessions
+      WHERE bot_id = $1 AND chat_id = $2 AND spam_blocked_until > $3
+    `, [this.botId, update.chat_id, update.received_at]);
+    return result.rowCount === 1;
+  }
+
+  async evaluateSpam(update: PendingUpdate, reported = false): Promise<boolean> {
+    const { evidenceSeconds, exactCopies, burst } = telegramSpamPolicy;
+    const result = await this.pool.query(`
+      WITH target AS (
+        SELECT incoming.sequence, incoming.received_at, incoming.spam_fingerprint, incoming.spam_reported OR $4 AS reported
+        FROM bars_telegram_updates AS incoming
+        WHERE incoming.bot_id = $1 AND incoming.chat_id = $2 AND incoming.sequence = $3
+          AND incoming.spam_fingerprint IS NOT NULL
+          AND incoming.received_at > statement_timestamp() - ($5::integer * interval '1 second')
+          AND NOT EXISTS (
+            SELECT 1 FROM bars_telegram_sessions AS session
+            WHERE session.bot_id = $1 AND session.chat_id = $2 AND session.spam_blocked_until > incoming.received_at
+          )
+      ), recent AS (
+        SELECT incoming.received_at, incoming.spam_fingerprint,
+          incoming.spam_reported OR (incoming.sequence = target.sequence AND $4) AS reported
+        FROM bars_telegram_updates AS incoming CROSS JOIN target
+        WHERE incoming.bot_id = $1 AND incoming.chat_id = $2 AND incoming.spam_fingerprint IS NOT NULL
+          AND incoming.received_at > statement_timestamp() - ($5::integer * interval '1 second')
+          AND incoming.received_at >= coalesce((
+            SELECT spam_blocked_until FROM bars_telegram_sessions WHERE bot_id = $1 AND chat_id = $2
+          ), '-infinity'::timestamptz)
+      ), burst AS (
+        SELECT received_at, count(*) OVER burst_window AS messages,
+          count(*) FILTER (WHERE reported) OVER burst_window AS reports
+        FROM recent
+        WINDOW burst_window AS (
+          ORDER BY received_at RANGE BETWEEN ($9::integer * interval '1 second') PRECEDING AND CURRENT ROW
+        )
+      ), decision AS (
+        SELECT sequence, reported, EXISTS (
+          SELECT 1 FROM recent WHERE spam_fingerprint = target.spam_fingerprint
+            AND least(recent.received_at, target.received_at) > statement_timestamp() - ($6::integer * interval '1 second')
+          HAVING count(*) >= $7 AND count(*) FILTER (WHERE reported) >= $8
+        ) OR EXISTS (
+          SELECT 1 FROM burst WHERE messages >= $10 AND reports >= $11
+            AND received_at BETWEEN target.received_at AND target.received_at + ($9::integer * interval '1 second')
+        ) AS should_ban FROM target
+      )
+      UPDATE bars_telegram_updates AS incoming SET spam_reported = decision.reported,
+        spam_ban_requested_at = CASE WHEN decision.should_ban
+          THEN coalesce(incoming.spam_ban_requested_at, clock_timestamp()) ELSE incoming.spam_ban_requested_at END
+      FROM decision WHERE incoming.sequence = decision.sequence AND ($4 OR decision.should_ban)
+      RETURNING decision.should_ban
+    `, [
+      this.botId, update.chat_id, update.sequence, reported, evidenceSeconds,
+      exactCopies.windowSeconds, exactCopies.minMessages, exactCopies.minReports,
+      burst.windowSeconds, burst.minMessages, burst.minReports,
+    ]);
+    return result.rows[0]?.should_ban === true;
+  }
+
+  async recordSpamBan(update: PendingUpdate, expiresAt: Date): Promise<void> {
+    await this.pool.query(`
+      WITH banned AS (
+        UPDATE bars_telegram_updates SET spam_ban_expires_at = $4
+        WHERE bot_id = $1 AND chat_id = $2 AND sequence = $3
+        RETURNING bot_id, chat_id, spam_ban_expires_at
+      )
+      INSERT INTO bars_telegram_sessions (bot_id, chat_id, spam_blocked_until)
+      SELECT bot_id, chat_id, spam_ban_expires_at FROM banned
+      ON CONFLICT (bot_id, chat_id) DO UPDATE
+      SET spam_blocked_until = greatest(bars_telegram_sessions.spam_blocked_until, EXCLUDED.spam_blocked_until)
+    `, [this.botId, update.chat_id, update.sequence, expiresAt]);
+  }
+
+  async pruneSpamEvidence(): Promise<number> {
+    const result = await this.pool.query(`
+      UPDATE bars_telegram_updates SET spam_fingerprint = NULL, spam_reported = false
+      WHERE sequence IN (
+        SELECT sequence FROM bars_telegram_updates
+        WHERE bot_id = $1 AND spam_fingerprint IS NOT NULL
+          AND received_at <= clock_timestamp() - ($2::integer * interval '1 second')
+        LIMIT 2000
+      )
+    `, [this.botId, telegramSpamPolicy.evidenceSeconds]);
+    return result.rowCount ?? 0;
   }
 
   async startProcessing(sequence: string): Promise<void> {
@@ -136,17 +233,17 @@ export class TelegramStore {
 
   async delivery(id: string): Promise<DeliveryReceipt> {
     const result = await this.pool.query<DeliveryReceipt>(`
-      SELECT status, sent_at FROM bars_telegram_deliveries WHERE bot_id = $1 AND delivery_id = $2
+      SELECT status, sent_at, message_id FROM bars_telegram_deliveries WHERE bot_id = $1 AND delivery_id = $2
     `, [this.botId, id]);
     return result.rows[0];
   }
 
-  async recordDelivery(id: string, status: DeliveryStatus): Promise<DeliveryReceipt> {
+  async recordDelivery(id: string, status: DeliveryStatus, messageId: number | null): Promise<DeliveryReceipt> {
     const result = await this.pool.query<DeliveryReceipt>(`
-      UPDATE bars_telegram_deliveries SET status = $3,
+      UPDATE bars_telegram_deliveries SET status = $3, message_id = $4,
         sent_at = CASE WHEN $3 = 'sent' THEN clock_timestamp() END
-      WHERE bot_id = $1 AND delivery_id = $2 RETURNING status, sent_at
-    `, [this.botId, id, status]);
+      WHERE bot_id = $1 AND delivery_id = $2 RETURNING status, sent_at, message_id
+    `, [this.botId, id, status, messageId]);
     return result.rows[0];
   }
 }

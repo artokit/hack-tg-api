@@ -1,5 +1,16 @@
 import * as v from 'valibot';
 
+export const supportRequestCategory = v.picklist([
+  'access', 'navigation', 'search_filters', 'documents_records',
+  'business_processes', 'employees_contacts', 'other',
+]);
+export type SupportRequestCategory = v.InferOutput<typeof supportRequestCategory>;
+
+export interface ReplyFlags {
+  hasAnswer: boolean;
+  hasClarification: boolean;
+}
+
 export const handoffDraft = v.object({
   title: v.pipe(v.string(), v.trim(), v.minLength(5), v.maxLength(255)),
   description: v.pipe(v.string(), v.trim(), v.minLength(1)),
@@ -10,14 +21,14 @@ const handoffReason = v.picklist(['rag_exhausted', 'operator_requested']);
 
 export const requestedCloseReason = v.picklist(['confirmed', 'user_requested']);
 export const supportAction = v.variant('action', [
-  v.object({ action: v.literal('ban') }),
   v.object({ action: v.literal('close'), reason: requestedCloseReason }),
+  v.object({ action: v.literal('offer_close') }),
 ]);
 export type SupportAction = v.InferOutput<typeof supportAction>;
 
 const closeReason = v.picklist([
   'thanks', 'user_closed', 'feedback_timeout', 'clarification_timeout', 'details_timeout',
-  'technical_timeout', 'reset', 'delivery_failed', 'spam', ...requestedCloseReason.options, ...handoffReason.options,
+  'technical_timeout', 'delivery_failed', 'spam', ...requestedCloseReason.options, ...handoffReason.options,
 ]);
 export type CloseReason = v.InferOutput<typeof closeReason>;
 
