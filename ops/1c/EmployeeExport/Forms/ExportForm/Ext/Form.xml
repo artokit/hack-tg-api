@@ -92,10 +92,10 @@
 					<ContextMenu name="ResultLinkFieldКонтекстноеМеню" id="51"/>
 					<ExtendedTooltip name="ResultLinkFieldРасширеннаяПодсказка" id="52"/>
 				</InputField>
-				<InputField name="ResultStatusField" id="25">
-					<DataPath>ImportResults.ImportStatus</DataPath>
-					<ContextMenu name="ResultStatusFieldКонтекстноеМеню" id="53"/>
-					<ExtendedTooltip name="ResultStatusFieldРасширеннаяПодсказка" id="54"/>
+				<InputField name="TelegramIDField" id="25">
+					<DataPath>ImportResults.TelegramID</DataPath>
+					<ContextMenu name="TelegramIDFieldКонтекстноеМеню" id="53"/>
+					<ExtendedTooltip name="TelegramIDFieldРасширеннаяПодсказка" id="54"/>
 				</InputField>
 			</ChildItems>
 		</Table>
@@ -205,11 +205,11 @@
 						</v8:StringQualifiers>
 					</Type>
 				</Column>
-				<Column name="ImportStatus" id="3">
+				<Column name="TelegramID" id="3">
 					<Title>
 						<v8:item>
 							<v8:lang>ru</v8:lang>
-							<v8:content>Результат</v8:content>
+							<v8:content>Telegram ID</v8:content>
 						</v8:item>
 					</Title>
 					<Type>

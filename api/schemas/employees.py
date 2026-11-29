@@ -1,17 +1,16 @@
-import re
 from datetime import datetime
+from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
 
+from utils.telegram import employee_telegram_url, normalize_telegram_contact
 
-def employee_telegram_url(username: str | None, telegram_id: int | None) -> str | None:
-    if telegram_id is None:
-        return None
-    handle = (username or "").strip().removeprefix("@")
-    if re.fullmatch(r"[A-Za-z0-9_]{1,32}", handle):
-        return f"https://t.me/{handle}"
-    return None
+TelegramContactURL = Annotated[
+    str,
+    AfterValidator(normalize_telegram_contact),
+    Field(examples=["username", "@username", "t.me/username", "https://t.me/username"]),
+]
 
 
 class EmployeeNames(BaseModel):
@@ -56,6 +55,12 @@ class EmployeeTelegramRead(EmployeeProfileRead):
 class EmployeeRead(EmployeeProfileRead):
     one_c_id: UUID | None = None
     one_c_name: str | None = None
+    telegram_contact_url: str | None = Field(default=None, exclude=True)
+
+    @computed_field
+    @property
+    def telegram_url(self) -> str | None:
+        return employee_telegram_url(self.username, self.telegram_id, self.telegram_contact_url)
 
     @computed_field
     @property
@@ -75,6 +80,7 @@ class EmployeeUpdate(EmployeeNames):
     model_config = ConfigDict(extra="forbid")
 
     one_c_name: str | None = Field(default=None, max_length=255, pattern=r"^[^\x00]+$")
+    telegram_url: TelegramContactURL | None = None
 
     @field_validator("one_c_name", mode="before")
     @classmethod
@@ -86,7 +92,7 @@ class EmployeeUpdate(EmployeeNames):
     @model_validator(mode="after")
     def validate_names(self):
         if not self.model_fields_set:
-            raise ValueError("At least one name field must be provided")
+            raise ValueError("At least one employee field must be provided")
         return self
 
 

@@ -3,11 +3,10 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
 from pydantic import ValidationError
 
-from depends import authorize_one_c_exchange, get_current_user, get_one_c_employee_service
+from depends import get_current_user, get_one_c_employee_service
 from schemas.one_c_employees import (
     OneCEmployeeCreate,
     OneCEmployeeFile,
-    OneCEmployeePage,
     OneCEmployeeRead,
     OneCEmployeeTelegramBind,
     OneCEmployeeUpdate,
@@ -18,20 +17,11 @@ from services.one_c_employees import OneCEmployeeService
 router = APIRouter(
     prefix="/integrations/1c/employees",
     tags=["Сотрудники из 1С"],
-    dependencies=[Depends(authorize_one_c_exchange)],
+    dependencies=[Depends(get_current_user)],
 )
 admin_router = APIRouter(
     prefix="/employees", tags=["employees"], dependencies=[Depends(get_current_user)],
 )
-
-
-@router.get("", response_model=OneCEmployeePage, include_in_schema=False)
-async def get_employees(
-    page: int = Query(default=1, ge=1),
-    page_size: int = Query(default=20, ge=1, le=100),
-    service: OneCEmployeeService = Depends(get_one_c_employee_service),
-):
-    return await service.get_all(page, page_size)
 
 
 @router.post("/files/import", response_model=OneCImportResult, summary="Загрузить JSON из 1С")
@@ -86,7 +76,7 @@ async def bind_employee_telegram(
         raise HTTPException(status_code=409, detail=str(error)) from error
 
 
-@router.get("/{external_id}", response_model=OneCEmployeeRead, summary="Найти по UUID из 1С")
+@router.get("/{external_id}", response_model=OneCEmployeeRead, include_in_schema=False)
 async def get_employee(
     external_id: UUID,
     service: OneCEmployeeService = Depends(get_one_c_employee_service),
@@ -97,7 +87,7 @@ async def get_employee(
     return employee
 
 
-@router.post("", response_model=OneCEmployeeRead, status_code=201, summary="Добавить сотрудника из 1С")
+@router.post("", response_model=OneCEmployeeRead, status_code=201, include_in_schema=False)
 async def create_employee(
     data: OneCEmployeeCreate,
     service: OneCEmployeeService = Depends(get_one_c_employee_service),
@@ -108,7 +98,7 @@ async def create_employee(
     return employee
 
 
-@router.patch("/{external_id}", response_model=OneCEmployeeRead, summary="Обновить имя сотрудника")
+@router.patch("/{external_id}", response_model=OneCEmployeeRead, include_in_schema=False)
 async def update_employee(
     external_id: UUID,
     data: OneCEmployeeUpdate,

@@ -47,6 +47,7 @@ class Employee(Base):
     telegram_id: Mapped[int | None] = mapped_column(BigInteger, unique=True, index=True)
     one_c_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, unique=True, index=True)
     one_c_name: Mapped[str | None] = mapped_column(String(255))
+    telegram_contact_url: Mapped[str | None] = mapped_column(String(45))
     username: Mapped[str | None] = mapped_column(String(255), nullable=True)
     first_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     last_name: Mapped[str | None] = mapped_column(String(255), nullable=True)

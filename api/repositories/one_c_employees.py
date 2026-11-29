@@ -2,91 +2,84 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from uuid import UUID
 
-from sqlalchemy import Uuid, any_, bindparam, func, select, text, update
-from sqlalchemy.dialects.postgresql import ARRAY, insert
+from sqlalchemy import Uuid, any_, bindparam, func, or_, select, text
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from db.models import Employee
+from utils.telegram import employee_telegram_url
 
 
 class OneCEmployeeRepository:
     def __init__(self, session: AsyncSession):
         self._session = session
 
-    async def get_by_id(self, external_id: UUID) -> Employee | None:
-        return await self._session.scalar(
+    async def get_by_id(self, external_id: UUID, *, for_update: bool = False) -> Employee | None:
+        query = (
             select(Employee)
             .where(Employee.one_c_id == external_id)
             .execution_options(populate_existing=True)
         )
+        if for_update:
+            query = query.with_for_update()
+        return await self._session.scalar(query)
 
-    async def create(self, external_id: UUID, name: str) -> Employee | None:
-        statement = (
-            insert(Employee)
-            .values(one_c_id=external_id, one_c_name=name)
-            .on_conflict_do_nothing(index_elements=[Employee.one_c_id])
-            .returning(Employee)
-        )
+    async def create(self, external_id: UUID, name: str, telegram_url: str | None) -> Employee | None:
         async with self._write(exclusive=True):
             if await self.get_by_id(external_id) is not None:
                 return None
             employee = await self._session.get(Employee, external_id, populate_existing=True)
-            if employee is not None and employee.one_c_id is None:
-                employee.one_c_id = external_id
-                employee.one_c_name = name
-                return employee
-            return await self._session.scalar(statement)
+            if employee is None or employee.one_c_id is not None:
+                employee = Employee()
+                self._session.add(employee)
+            employee.one_c_id = external_id
+            self._apply_fields(employee, name, telegram_url)
+            return employee
 
-    async def update_name(self, external_id: UUID, name: str) -> Employee | None:
-        statement = (
-            update(Employee)
-            .where(Employee.one_c_id == external_id)
-            .values(one_c_name=name)
-            .returning(Employee)
-            .execution_options(populate_existing=True)
-        )
+    async def update(self, external_id: UUID, name: str, telegram_url: str | None) -> Employee | None:
         async with self._write():
-            return await self._session.scalar(statement)
+            employee = await self.get_by_id(external_id, for_update=True)
+            if employee is not None:
+                self._apply_fields(employee, name, telegram_url)
+            return employee
 
-    async def import_file(self, rows: list[tuple[UUID, str]]) -> tuple[int, int, int]:
-        names = dict(rows)
-        if len(names) != len(rows):
+    @staticmethod
+    def _apply_fields(employee: Employee, name: str, telegram_url: str | None) -> bool:
+        changed = employee.one_c_name != name
+        employee.one_c_name = name
+        current_url = employee_telegram_url(
+            employee.username, employee.telegram_id, employee.telegram_contact_url
+        )
+        if telegram_url is not None and telegram_url != current_url:
+            employee.telegram_contact_url = telegram_url
+            changed = True
+        return changed
+
+    async def import_file(self, rows: list[tuple[UUID, str, str | None]]) -> tuple[int, int, int]:
+        external_ids = {external_id for external_id, _, _ in rows}
+        if len(external_ids) != len(rows):
             raise ValueError("Duplicate 1C employee ID")
         async with self._write(exclusive=True):
-            query = select(Employee.one_c_id, Employee.one_c_name).where(
-                Employee.one_c_id == any_(bindparam("ids", type_=ARRAY(Uuid())))
+            ids = any_(bindparam("ids", type_=ARRAY(Uuid())))
+            query = select(Employee).where(
+                or_(Employee.one_c_id == ids, (Employee.id == ids) & Employee.one_c_id.is_(None))
             )
-            existing = dict((await self._session.execute(query, {"ids": list(names)})).all())
-            unmatched = names.keys() - existing.keys()
-            linked_ids: set[UUID] = set()
-            if unmatched:
-                project_records = await self._session.scalars(
-                    select(Employee).where(
-                        Employee.id == any_(bindparam("project_ids", type_=ARRAY(Uuid()))),
-                        Employee.one_c_id.is_(None),
-                    ),
-                    {"project_ids": list(unmatched)},
-                )
-                for employee in project_records:
-                    employee.one_c_id = employee.id
-                    employee.one_c_name = names[employee.id]
-                    linked_ids.add(employee.id)
-            changed = [
-                {"one_c_id": external_id, "one_c_name": name}
-                for external_id, name in rows
-                if external_id not in linked_ids and existing.get(external_id) != name
-            ]
-            if changed:
-                statement = insert(Employee.__table__)
-                await self._session.execute(
-                    statement.on_conflict_do_update(
-                        index_elements=[Employee.one_c_id],
-                        set_={"one_c_name": statement.excluded.one_c_name},
-                    ),
-                    changed,
-                )
-            created = len(unmatched) - len(linked_ids)
-            updated = len(changed) - created + len(linked_ids)
+            employees = (await self._session.scalars(query, {"ids": list(external_ids)})).all()
+            by_external_id = {employee.one_c_id: employee for employee in employees if employee.one_c_id}
+            by_project_id = {employee.id: employee for employee in employees if employee.one_c_id is None}
+            created = updated = 0
+            for external_id, name, telegram_url in rows:
+                employee = by_external_id.get(external_id) or by_project_id.get(external_id)
+                if employee is None:
+                    employee = Employee(one_c_id=external_id)
+                    self._apply_fields(employee, name, telegram_url)
+                    self._session.add(employee)
+                    created += 1
+                    continue
+                linked = employee.one_c_id is None
+                employee.one_c_id = external_id
+                if self._apply_fields(employee, name, telegram_url) or linked:
+                    updated += 1
             return created, updated, len(rows) - created - updated
 
     async def bind_telegram(self, external_id: UUID, telegram_id: int) -> Employee:
@@ -109,10 +102,13 @@ class OneCEmployeeRepository:
             if account.one_c_id is not None:
                 raise ValueError("Telegram account already linked to another 1C employee")
             name = employee.one_c_name
+            contact_url = employee.telegram_contact_url
             await self._session.delete(employee)
             await self._session.flush()
             account.one_c_id = external_id
             account.one_c_name = name
+            if account.telegram_contact_url is None:
+                account.telegram_contact_url = contact_url
             return account
 
     async def get_page(self, offset: int, limit: int) -> tuple[list[Employee], int]:

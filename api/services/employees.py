@@ -74,15 +74,32 @@ class EmployeeService:
         employee = await self._repository.get_by_id(employee_id, for_update=True)
         if employee is None:
             raise LookupError("Employee not found")
-        names = data.model_dump(exclude_unset=True)
-        if "one_c_name" in names and employee.one_c_id is None:
+        changes = data.model_dump(exclude_unset=True)
+        if "telegram_url" in changes:
+            changes["telegram_contact_url"] = changes.pop("telegram_url")
+        update_profile_name = bool(changes.keys() & {"first_name", "last_name"})
+        if "one_c_name" in changes and employee.one_c_id is None:
             raise ValueError("Employee has no 1C record")
+        if employee.one_c_id is not None and "one_c_name" not in changes and update_profile_name:
+            current_first_name, _, current_last_name = employee.one_c_name.partition(" ")
+            if (
+                employee.first_name
+                and employee.last_name
+                and employee.one_c_name == f"{employee.first_name} {employee.last_name}"
+            ):
+                current_first_name, current_last_name = employee.first_name, employee.last_name
+            first_name = changes.get("first_name", current_first_name)
+            last_name = changes.get("last_name", current_last_name)
+            full_name = " ".join(part.strip() for part in (first_name, last_name) if part and part.strip())
+            if not full_name or len(full_name) > 255 or "\x00" in full_name:
+                raise ValueError("Employee name must contain 1 to 255 characters")
+            changes["one_c_name"] = full_name
         telegram_id = employee.telegram_id
-        if telegram_id is None or names.keys() == {"one_c_name"}:
-            return await self._repository.update_names(employee, names)
+        if telegram_id is None or not update_profile_name:
+            return await self._repository.update_details(employee, changes)
         async with self._cache.lock(telegram_id):
             await self._cache.delete(telegram_id)
-            employee = await self._repository.update_names(employee, names)
+            employee = await self._repository.update_details(employee, changes)
             await self._cache_employee(employee)
             return employee
 

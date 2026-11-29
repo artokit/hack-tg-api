@@ -2,7 +2,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
 
-from schemas.employees import employee_telegram_url
+from schemas.employees import TelegramContactURL
+from utils.telegram import employee_telegram_url
 
 
 class OneCEmployeeUpdate(BaseModel):
@@ -11,13 +12,14 @@ class OneCEmployeeUpdate(BaseModel):
     name: str = Field(
         min_length=1, max_length=255, pattern=r"^[^\x00]+$", examples=["Анна Соколова"],
     )
+    telegram_url: TelegramContactURL | None = None
 
 
 class OneCEmployeeCreate(OneCEmployeeUpdate):
     external_id: UUID = Field(examples=["f20e1c72-50fb-11ee-be56-0242ac120002"])
 
 
-class OneCEmployeeRead(OneCEmployeeCreate):
+class OneCEmployeeRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     external_id: UUID = Field(validation_alias="one_c_id")
@@ -25,18 +27,12 @@ class OneCEmployeeRead(OneCEmployeeCreate):
     employee_id: UUID = Field(validation_alias="id")
     telegram_id: int | None
     username: str | None
+    telegram_contact_url: str | None = Field(default=None, exclude=True)
 
     @computed_field
     @property
     def telegram_url(self) -> str | None:
-        return employee_telegram_url(self.username, self.telegram_id)
-
-
-class OneCEmployeePage(BaseModel):
-    items: list[OneCEmployeeRead]
-    total: int
-    page: int
-    page_size: int
+        return employee_telegram_url(self.username, self.telegram_id, self.telegram_contact_url)
 
 
 class OneCEmployeeTelegramBind(BaseModel):
@@ -46,7 +42,7 @@ class OneCEmployeeTelegramBind(BaseModel):
 
 
 class OneCFileEmployee(OneCEmployeeCreate):
-    telegram_url: str | None = Field(default=None, max_length=255)
+    telegram_id: int | None = None
 
 
 class OneCEmployeeFile(BaseModel):

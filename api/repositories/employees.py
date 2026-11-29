@@ -53,15 +53,17 @@ class EmployeeRepository:
             await self._session.rollback()
             raise
 
-    async def update_names(
-        self, employee: Employee, names: dict[str, str | None]
+    async def update_details(
+        self, employee: Employee, changes: dict[str, str | None]
     ) -> Employee:
-        if "first_name" in names:
-            employee.first_name = names["first_name"]
-        if "last_name" in names:
-            employee.last_name = names["last_name"]
-        if "one_c_name" in names:
-            employee.one_c_name = names["one_c_name"]
+        if "first_name" in changes:
+            employee.first_name = changes["first_name"]
+        if "last_name" in changes:
+            employee.last_name = changes["last_name"]
+        if "one_c_name" in changes:
+            employee.one_c_name = changes["one_c_name"]
+        if "telegram_contact_url" in changes:
+            employee.telegram_contact_url = changes["telegram_contact_url"]
         try:
             await self._session.commit()
         except Exception:

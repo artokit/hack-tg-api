@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response
 from fastapi.responses import JSONResponse
 
 from depends import get_current_user, get_employee_service, require_bot_token
@@ -94,10 +94,24 @@ async def update_employee_from_telegram(
         raise HTTPException(status_code=503, detail="Employee cache unavailable") from error
 
 
-@router.patch("/employees/{employee_id}", response_model=EmployeeRead)
+@router.patch(
+    "/employees/{employee_id}", response_model=EmployeeRead, summary="Изменить данные сотрудника"
+)
 async def update_employee(
     employee_id: UUID,
-    data: EmployeeUpdate,
+    data: EmployeeUpdate = Body(
+        openapi_examples={
+            "last_name": {"summary": "Изменить фамилию", "value": {"last_name": "Соколова"}},
+            "one_c_name": {
+                "summary": "Задать полное имя для 1С",
+                "value": {"one_c_name": "Анна Соколова"},
+            },
+            "telegram_url": {
+                "summary": "Сохранить ссылку Telegram",
+                "value": {"telegram_url": "@example_employee"},
+            },
+        },
+    ),
     service: EmployeeService = Depends(get_employee_service),
 ):
     try:

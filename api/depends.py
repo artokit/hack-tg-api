@@ -31,7 +31,6 @@ from services.ticket_service import TicketService
 
 bearer_scheme = HTTPBearer(scheme_name="UserJWT", bearerFormat="JWT", auto_error=False)
 bot_token_scheme = APIKeyHeader(name="X-Bot-Token", scheme_name="BotToken", auto_error=False)
-one_c_token_scheme = APIKeyHeader(name="X-1C-Token", scheme_name="OneCToken", auto_error=False)
 
 
 async def get_async_session(request: Request) -> AsyncIterator[AsyncSession]:
@@ -78,24 +77,6 @@ def get_one_c_employee_service(
     session: AsyncSession = Depends(get_async_session),
 ) -> OneCEmployeeService:
     return OneCEmployeeService(OneCEmployeeRepository(session))
-
-
-async def authorize_one_c_exchange(
-    request: Request,
-    token: str | None = Depends(one_c_token_scheme),
-    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
-    service: AuthService = Depends(get_auth_service),
-) -> None:
-    expected = request.app.state.one_c_settings.one_c_api_token
-    if credentials is not None:
-        await get_current_user(credentials, service)
-        return
-    if token and expected and compare_digest(token.encode(), expected.get_secret_value().encode()):
-        return
-    raise HTTPException(
-        status_code=401, detail="Invalid or missing exchange credentials",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
 
 
 def get_technical_analytics_service(request: Request) -> TechnicalAnalyticsService:

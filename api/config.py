@@ -31,12 +31,6 @@ class AnalyticsSettings(BaseSettings):
     prometheus_url: AnyHttpUrl | None = None
 
 
-class OneCSettings(BaseSettings):
-    model_config = DatabaseSettings.model_config
-
-    one_c_api_token: SecretStr | None = Field(default=None, min_length=32)
-
-
 class JiraSettings(BaseSettings):
     model_config = DatabaseSettings.model_config
 

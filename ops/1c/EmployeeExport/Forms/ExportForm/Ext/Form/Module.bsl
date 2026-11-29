@@ -76,6 +76,6 @@
         DisplayRow = ImportResults.Добавить();
         DisplayRow.EmployeeName = Row.name;
         DisplayRow.TelegramURL = Row.telegram_url;
-        DisplayRow.ImportStatus = Row.status;
+        DisplayRow.TelegramID = Row.telegram_id;
     КонецЦикла;
 КонецПроцедуры

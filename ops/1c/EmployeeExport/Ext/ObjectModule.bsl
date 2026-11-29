@@ -6,8 +6,7 @@
     Employees = EmployeeSelection();
     Result = Новый Структура("created,updated,unchanged", 0, 0, 0);
     Пока Employees.Следующий() Цикл
-        ExternalId = Строка(Employees.EmployeeRef.УникальныйИдентификатор());
-        ExportEmployee(Connection, Headers, CollectionPath, ExternalId, СокрЛП(Employees.EmployeeName), Result);
+        ExportEmployee(Connection, Headers, CollectionPath, EmployeePayload(Employees), Result);
     КонецЦикла;
     Возврат Result;
 КонецФункции
@@ -27,8 +26,8 @@
         Для Каждого Item Из Data.items Цикл
             ExternalId = ?(Item.one_c_id = Неопределено Или ТипЗнч(Item.one_c_id) = Тип("Null"),
                 Item.id, Item.one_c_id);
-            Row = ReadEmployee(Новый Структура("external_id,name,telegram_url",
-                ExternalId, Item.display_name, Item.telegram_url), Rows.Количество() + 1);
+            Row = ReadEmployee(Новый Структура("external_id,name,telegram_url,telegram_id",
+                ExternalId, Item.display_name, Item.telegram_url, Item.telegram_id), Rows.Количество() + 1);
             Если Seen.Получить(Row.external_id) = Неопределено Тогда
                 Seen.Вставить(Row.external_id, Истина);
                 Rows.Добавить(Row);
@@ -83,14 +82,44 @@
 
 Функция EmployeeSelection()
     EmployeeQuery = Новый Запрос;
-    EmployeeQuery.Текст =
+    LinkExpression = ?(EmployeeStringAttribute("TelegramURL") = Неопределено, "NULL", "Сотрудники.TelegramURL");
+    EmployeeQuery.Текст = СтрШаблон(
         "ВЫБРАТЬ РАЗРЕШЕННЫЕ
         |    Сотрудники.Ссылка КАК EmployeeRef,
-        |    Сотрудники.Наименование КАК EmployeeName
+        |    Сотрудники.Наименование КАК EmployeeName,
+        |    %1 КАК TelegramURL
         |ИЗ Справочник.Сотрудники КАК Сотрудники
         |ГДЕ НЕ Сотрудники.ПометкаУдаления
-        |УПОРЯДОЧИТЬ ПО Сотрудники.Ссылка";
+        |УПОРЯДОЧИТЬ ПО Сотрудники.Ссылка", LinkExpression);
     Возврат EmployeeQuery.Выполнить().Выбрать();
+КонецФункции
+
+Функция EmployeeStringAttribute(Name)
+    Attribute = Метаданные.Справочники.Сотрудники.Реквизиты.Найти(Name);
+    Если Attribute <> Неопределено И Attribute.Тип.СодержитТип(Тип("Строка")) Тогда
+        Возврат Attribute;
+    КонецЕсли;
+    Возврат Неопределено;
+КонецФункции
+
+Функция EmployeePayload(Employee)
+    EmployeeName = СокрЛП(Employee.EmployeeName);
+    Если ПустаяСтрока(EmployeeName) Или СтрДлина(EmployeeName) > 255 Тогда
+        ВызватьИсключение "У сотрудника должно быть заполнено имя длиной до 255 символов.";
+    КонецЕсли;
+    Payload = Новый Структура("external_id,name",
+        Строка(Employee.EmployeeRef.УникальныйИдентификатор()), EmployeeName);
+    Если ТипЗнч(Employee.TelegramURL) = Тип("Строка") Тогда
+        Link = СокрЛП(Employee.TelegramURL);
+        Если Не ПустаяСтрока(Link) Тогда
+            Link = NormalizeTelegramURL(Link);
+            Если Link = Неопределено Тогда
+                ВызватьИсключение СтрШаблон("Проверьте Telegram сотрудника «%1». Введите username или ссылку t.me. В имени допустимы латиница, цифры и подчёркивание, до 32 символов.", EmployeeName);
+            КонецЕсли;
+            Payload.Вставить("telegram_url", Link);
+        КонецЕсли;
+    КонецЕсли;
+    Возврат Payload;
 КонецФункции
 
 Функция ExportEmployeesJSON() Экспорт
@@ -100,12 +129,7 @@
         Если Rows.Количество() >= 5000 Тогда
             ВызватьИсключение "Один файл может содержать до 5000 сотрудников.";
         КонецЕсли;
-        EmployeeName = СокрЛП(Employees.EmployeeName);
-        Если ПустаяСтрока(EmployeeName) Или СтрДлина(EmployeeName) > 255 Тогда
-            ВызватьИсключение "У сотрудника должно быть заполнено имя длиной до 255 символов.";
-        КонецЕсли;
-        Rows.Добавить(Новый Структура("external_id,name",
-            Строка(Employees.EmployeeRef.УникальныйИдентификатор()), EmployeeName));
+        Rows.Добавить(EmployeePayload(Employees));
     КонецЦикла;
     JSONText = SerializeJSON(Новый Структура("version,employees", 1, Rows));
     CheckFileSize(ПолучитьДвоичныеДанныеИзСтроки(JSONText).Размер());
@@ -160,14 +184,12 @@
 Функция ApplyEmployees(Rows, CreateMissing = Ложь)
     Result = Новый Структура("created,updated,unchanged,skipped,employees", 0, 0, 0, 0, Rows);
     CatalogMetadata = Метаданные.Справочники.Сотрудники;
-    LinkAttribute = CatalogMetadata.Реквизиты.Найти("TelegramURL");
-    Если LinkAttribute <> Неопределено И Не LinkAttribute.Тип.СодержитТип(Тип("Строка")) Тогда
-        LinkAttribute = Неопределено;
-    КонецЕсли;
+    LinkAttribute = EmployeeStringAttribute("TelegramURL");
+    HasIDAttribute = EmployeeStringAttribute("TelegramID") <> Неопределено;
     НачатьТранзакцию();
     Попытка
         Для Каждого Row Из Rows Цикл
-            ApplyEmployee(Row, Result, CatalogMetadata.ДлинаНаименования, LinkAttribute, CreateMissing);
+            ApplyEmployee(Row, Result, CatalogMetadata.ДлинаНаименования, LinkAttribute, HasIDAttribute, CreateMissing);
         КонецЦикла;
         ЗафиксироватьТранзакцию();
     Исключение
@@ -198,39 +220,53 @@
     Link = "";
     HasLink = Item.Свойство("telegram_url");
     Если HasLink И Item.telegram_url <> Неопределено И ТипЗнч(Item.telegram_url) <> Тип("Null") Тогда
-        Если ТипЗнч(Item.telegram_url) <> Тип("Строка") Или Не ValidTelegramURL(Item.telegram_url) Тогда
-            ВызватьИсключение СтрШаблон("Строка %1: указана некорректная ссылка Telegram.", RowNumber);
+        Link = NormalizeTelegramURL(Item.telegram_url);
+        Если Link = Неопределено Тогда
+            ВызватьИсключение СтрШаблон("Строка %1: укажите имя Telegram латиницей или ссылку t.me.", RowNumber);
         КонецЕсли;
-        Link = Item.telegram_url;
     КонецЕсли;
-    Возврат Новый Структура("external_id,name,telegram_url,has_link,status",
-        EmployeeId, EmployeeName, Link, HasLink, "");
+    TelegramID = "";
+    HasTelegramID = Item.Свойство("telegram_id");
+    Если HasTelegramID И ТипЗнч(Item.telegram_id) = Тип("Число") Тогда
+        TelegramID = Формат(Item.telegram_id, "ЧГ=0");
+    КонецЕсли;
+    Возврат Новый Структура("external_id,name,telegram_url,has_link,telegram_id,has_telegram_id",
+        EmployeeId, EmployeeName, Link, HasLink, TelegramID, HasTelegramID);
 КонецФункции
 
-Функция ValidTelegramURL(Link)
-    Если Не СтрНачинаетсяС(Link, "https://t.me/") Тогда
-        Возврат Ложь;
+Функция NormalizeTelegramURL(Contact)
+    Если ТипЗнч(Contact) <> Тип("Строка") Тогда
+        Возврат Неопределено;
     КонецЕсли;
-    Tail = Сред(Link, СтрДлина("https://t.me/") + 1);
-    Если ПустаяСтрока(Tail) Или СтрДлина(Tail) > 32 Тогда
-        Возврат Ложь;
-    КонецЕсли;
-    Allowed = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_";
-    Для CharIndex = 1 По СтрДлина(Tail) Цикл
-        Если СтрНайти(Allowed, Сред(Tail, CharIndex, 1)) = 0 Тогда
-            Возврат Ложь;
+    Handle = СокрЛП(Contact);
+    LowerContact = НРег(Handle);
+    Для Каждого Prefix Из СтрРазделить("https://t.me/|http://t.me/|t.me/|@", "|") Цикл
+        Если СтрНачинаетсяС(LowerContact, Prefix) Тогда
+            Handle = Сред(Handle, СтрДлина(Prefix) + 1);
+            Если Prefix <> "@" И Прав(Handle, 1) = "/" Тогда
+                Handle = Лев(Handle, СтрДлина(Handle) - 1);
+            КонецЕсли;
+            Прервать;
         КонецЕсли;
     КонецЦикла;
-    Возврат Истина;
+    Если ПустаяСтрока(Handle) Или СтрДлина(Handle) > 32 Тогда
+        Возврат Неопределено;
+    КонецЕсли;
+    Allowed = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_";
+    Для CharIndex = 1 По СтрДлина(Handle) Цикл
+        Если СтрНайти(Allowed, Сред(Handle, CharIndex, 1)) = 0 Тогда
+            Возврат Неопределено;
+        КонецЕсли;
+    КонецЦикла;
+    Возврат "https://t.me/" + Handle;
 КонецФункции
 
-Процедура ApplyEmployee(Row, Result, MaxNameLength, LinkAttribute, CreateMissing)
+Процедура ApplyEmployee(Row, Result, MaxNameLength, LinkAttribute, HasIDAttribute, CreateMissing)
     EmployeeRef = Справочники.Сотрудники.ПолучитьСсылку(Row.external_id);
     Employee = EmployeeRef.ПолучитьОбъект();
     IsNew = Employee = Неопределено;
     Если (IsNew И Не CreateMissing) Или (Не IsNew И Employee.ПометкаУдаления) Тогда
         Result.skipped = Result.skipped + 1;
-        Row.status = "Пропущен";
         Возврат;
     КонецЕсли;
     Если MaxNameLength > 0 И СтрДлина(Row.name) > MaxNameLength Тогда
@@ -259,18 +295,23 @@
             Row.telegram_url = Employee.TelegramURL;
         КонецЕсли;
     КонецЕсли;
+    Если HasIDAttribute Тогда
+        Если Не Row.has_telegram_id Тогда
+            Row.telegram_id = Employee.TelegramID;
+        ИначеЕсли Employee.TelegramID <> Row.telegram_id Тогда
+            Employee.TelegramID = Row.telegram_id;
+            Changed = Истина;
+        КонецЕсли;
+    КонецЕсли;
     Если Changed Тогда
         Employee.Записать();
         Если IsNew Тогда
             Result.created = Result.created + 1;
-            Row.status = "Добавлен";
         Иначе
             Result.updated = Result.updated + 1;
-            Row.status = "Обновлён";
         КонецЕсли;
     Иначе
         Result.unchanged = Result.unchanged + 1;
-        Row.status = "Без изменений";
     КонецЕсли;
 КонецПроцедуры
 
@@ -280,12 +321,12 @@
     КонецЕсли;
 КонецПроцедуры
 
-Процедура ExportEmployee(Connection, Headers, CollectionPath, ExternalId, EmployeeName, Result)
+Процедура ExportEmployee(Connection, Headers, CollectionPath, Payload, Result)
+    ExternalId = Payload.external_id;
     EmployeePath = CollectionPath + "/" + ExternalId;
     LookupRequest = Новый HTTPЗапрос(EmployeePath, Headers);
     Response = Connection.Получить(LookupRequest);
     Если Response.КодСостояния = 404 Тогда
-        Payload = Новый Структура("external_id,name", ExternalId, EmployeeName);
         Response = SendJSON(Connection, Headers, "POST", CollectionPath, Payload);
         Если Response.КодСостояния = 201 Тогда
             SavedEmployee = ReadResponseJSON(Response);
@@ -301,8 +342,10 @@
     КонецЕсли;
     RequireStatus(Response, 200, "Чтение", ExternalId);
     StoredEmployee = ReadResponseJSON(Response);
-    Если StoredEmployee.name <> EmployeeName Тогда
-        Response = SendJSON(Connection, Headers, "PATCH", EmployeePath, Новый Структура("name", EmployeeName));
+    Если StoredEmployee.name <> Payload.name
+        Или (Payload.Свойство("telegram_url") И StoredEmployee.telegram_url <> Payload.telegram_url) Тогда
+        Payload.Удалить("external_id");
+        Response = SendJSON(Connection, Headers, "PATCH", EmployeePath, Payload);
         RequireStatus(Response, 200, "Обновление", ExternalId);
         Result.updated = Result.updated + 1;
     Иначе
